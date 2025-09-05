@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Labirinto Matemático — Equações do 1º Grau</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#7c3aed;--muted:#98a8c6;--success:#16a34a;--danger:#ef4444}
+    *{box-sizing:border-box;font-family:Inter, system-ui, Arial, Helvetica, sans-serif}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#071024 0%, #081028 45%, #071728 100%);color:#e6eef8}
+    .container{max-width:980px;margin:28px auto;padding:20px}
+    header{display:flex;align-items:center;gap:16px}
+    h1{margin:0;font-size:22px;letter-spacing:0.4px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:18px;margin-top:18px;box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+    .top{display:flex;gap:12px;align-items:center}
+    .stats{display:flex;gap:10px;margin-left:auto}
+    .badge{background:rgba(255,255,255,0.03);padding:8px 10px;border-radius:8px;font-size:14px;color:var(--muted)}
+    .equation-area{display:flex;align-items:center;gap:12px;margin-top:12px}
+    .equation{font-weight:700;font-size:20px;padding:10px 16px;background:rgba(255,255,255,0.02);border-radius:10px}
+    input[type=number], input[type=text]{padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit;font-size:16px;min-width:140px}
+    button{background:var(--accent);color:white;padding:10px 12px;border-radius:10px;border:0;font-weight:600;cursor:pointer}
+    button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06)}
+    .controls{display:flex;gap:8px}
+    .feedback{margin-top:12px;font-weight:700}
+    .maze{margin-top:18px;padding:12px;background:linear-gradient(180deg, rgba(0,0,0,0.08), rgba(0,0,0,0.02));border-radius:8px}
+    .hint{font-size:14px;color:var(--muted);margin-top:10px}
+    .progress{height:10px;background:rgba(255,255,255,0.04);border-radius:10px;overflow:hidden}
+    .progress > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#4f46e5);width:0%}
+    .footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+    .solution{background:rgba(255,255,255,0.02);padding:12px;border-radius:8px;margin-top:12px;color:var(--muted)}
+    .level{font-weight:800;color:#c7b3ff}
+    .small{font-size:13px;color:var(--muted)}
+    @media (max-width:640px){.top{flex-direction:column;align-items:flex-start}.stats{margin-left:0}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='44' height='44'><rect rx='10' width='44' height='44' fill='%237c3aed'/><text x='50%' y='55%' font-size='22' text-anchor='middle' font-family='Arial' fill='white'>M</text></svg>" alt="logo" style="width:44px;height:44px;border-radius:8px;">
+      <div>
+        <h1>Labirinto Matemático — Equações do 1º Grau</h1>
+        <div class="small">Resolva equações do tipo <em>ax + b = c</em>. Ganhe pontos, desbloqueie níveis e veja o passo a passo.</div>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="top">
+        <div class="badge">Nível: <span id="level" class="level">1</span></div>
+        <div class="badge">Pontos: <span id="score">0</span></div>
+        <div class="badge">Vidas: <span id="lives">3</span></div>
+        <div class="stats">
+          <div class="badge">Tempo: <span id="timer">--:--</span></div>
+          <div class="badge">Recorde: <span id="highscore">0</span></div>
+        </div>
+      </div>
+
+      <div class="equation-area">
+        <div class="equation" id="equation">--</div>
+        <div>
+          <input id="answer" type="text" placeholder="x = ?" aria-label="Resposta" />
+        </div>
+        <div class="controls">
+          <button id="check">Conferir</button>
+          <button id="skip" class="secondary">Pular (-1 vida)</button>
+          <button id="hint" class="secondary">Mostrar passo</button>
+        </div>
+      </div>
+
+      <div class="feedback" id="feedback"></div>
+      <div class="hint" id="hintText">Dica: pressione <strong>Mostrar passo</strong> para ver como resolver.</div>
+
+      <div class="maze">
+        <div class="small">Barra de progresso do nível</div>
+        <div class="progress" style="margin-top:8px"><i id="progressBar" style="width:0%"></i></div>
+        <div class="solution" id="solution" style="display:none"></div>
+      </div>
+
+      <div class="footer">
+        <div>
+          <button id="newGame" class="secondary">Reiniciar jogo</button>
+        </div>
+        <div class="small">Feito para praticar equações do 1º grau — boa sorte!</div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // Jogo de equações do 1º grau (ax + b = c)
+    (function(){
+      // estado do jogo
+      const state = {
+        level: 1,
+        score: 0,
+        lives: 3,
+        questionCount: 0,
+        neededToLevelUp: 6,
+        current: null,
+        timerStart: null,
+        secondsElapsed: 0,
+        highscore: 0
+      }
+
+      // elementos
+      const el = id => document.getElementById(id)
+      const eqEl = el('equation'), ansEl = el('answer'), feed = el('feedback'), sol = el('solution')
+      const levelEl = el('level'), scoreEl = el('score'), livesEl = el('lives'), timerEl = el('timer'), progressBar = el('progressBar'), highscoreEl = el('highscore')
+
+      // recuperação de highscore
+      function loadHighscore(){
+        const hs = parseInt(localStorage.getItem('labirinto_highscore') || '0',10)
+        state.highscore = isNaN(hs)?0:hs
+        highscoreEl.textContent = state.highscore
+      }
+      loadHighscore()
+
+      // gerador de equações com dificuldade crescente
+      function generateEquation(level){
+        // level affects coefficient size, possibility of negatives, and c complexity
+        const maxA = Math.min(12, 1 + level*2)
+        const maxConst = Math.min(40, 5 + level*8)
+        // choose integer a not zero
+        let a = randInt(-maxA, maxA)
+        while(a === 0) a = randInt(-maxA, maxA)
+        const b = randInt(-maxConst, maxConst)
+        const xTrue = randomSolution(level)
+        // compute c as a*x + b
+        const c = Math.round((a * xTrue + b) * 100) / 100
+        return {a,b,c,xTrue}
+
+        function randomSolution(level){
+          // depending on level, return integer, half-integer, or fraction
+          if(level < 3) return randInt(-6,6)
+          if(level < 5) return (randInt(-12,12)/ (Math.random()<0.5?1:2))
+          // higher levels produce nicer fractions like p/q where q<=5
+          const denom = randChoice([1,1,2,2,3,4,5])
+          const numer = randInt(-20,20)
+          return Math.round((numer/denom)*100)/100
+        }
+      }
+
+      // utilitários
+      function randInt(min,max){return Math.floor(Math.random()*(max-min+1))+min}
+      function randChoice(arr){return arr[Math.floor(Math.random()*arr.length)]}
+
+      // formatar equação para mostrar
+      function formatEquation({a,b,c}){
+        const termA = (a===1)?'x':(a===-1?'-x':a+'x')
+        const termB = (b>0)?(' + '+b): (b<0?(' - '+Math.abs(b)):'')
+        return `${termA}${termB} = ${c}`
+      }
+
+      // show question
+      function nextQuestion(){
+        state.current = generateEquation(state.level)
+        eqEl.textContent = formatEquation(state.current)
+        ansEl.value = ''
+        sol.style.display='none'
+        feed.textContent = ''
+        state.questionCount++
+        updateUI()
+        resetTimerForQuestion()
+      }
+
+      // check answer: accept decimal or fraction like 3/2
+      function parseAnswer(input){
+        input = (''+input).trim()
+        if(!input) return null
+        // accept fraction p/q
+        const fracMatch = input.match(/^(-?\d+)\s*\/\s*(\d+)$/)
+        if(fracMatch){
+          const p = parseFloat(fracMatch[1]); const q = parseFloat(fracMatch[2])
+          if(q===0) return null
+          return p/q
+        }
+        // replace comma with dot
+        const asNum = parseFloat(input.replace(',','.'))
+        if(!isNaN(asNum)) return asNum
+        return null
+      }
+
+      function almostEqual(a,b,eps=1e-6){return Math.abs(a-b) < eps}
+
+      function checkAnswer(){
+        const user = parseAnswer(ansEl.value)
+        if(user === null){ feed.style.color = 'var(--danger)'; feed.textContent = 'Resposta inválida. Use número (ex: 3, -2.5) ou fração (3/2).'; return }
+        const correct = state.current.xTrue
+        if(almostEqual(user, correct, 1e-2)){
+          // acerto
+          const gained = Math.round(10 + 5*state.level + Math.max(0, 5 - state.secondsElapsed))
+          state.score += gained
+          feed.style.color = 'var(--success)'
+          feed.textContent = `Correto! +${gained} pontos. Valor de x = ${formatNumber(correct)}.`
+          saveHighscore()
+          // atualizar progresso e possivelmente subir de nível
+          updateProgress(true)
+          setTimeout(()=> nextQuestion(), 900)
+        } else {
+          // erro
+          state.lives -= 1
+          feed.style.color = 'var(--danger)'
+          feed.textContent = `Errado. x ≠ ${ansEl.value}. Tente novamente ou veja o passo a passo (perde tempo).`;
+          updateUI()
+          if(state.lives <= 0){ gameOver() }
+        }
+      }
+
+      function skipQuestion(){
+        state.lives -= 1
+        feed.style.color = 'var(--muted)'
+        feed.textContent = `Pergunta pulada. A resposta correta era x = ${formatNumber(state.current.xTrue)}.`
+        updateProgress(false)
+        if(state.lives <= 0) return gameOver()
+        setTimeout(()=> nextQuestion(), 700)
+      }
+
+      function showSolution(){
+        const {a,b,c,xTrue} = state.current
+        const steps = []
+        // passo 1: ax + b = c
+        steps.push(`${a}x ${b>=0?'+':'-'} ${Math.abs(b)} = ${c}`)
+        // passo 2: ax = c - b
+        steps.push(`Isolando term. ax = ${c} ${b>=0?'-':'+'} ${Math.abs(b)} = ${Math.round((c - b)*100)/100}`)
+        // passo 3: x = (c - b)/a
+        steps.push(`x = (${c} ${b>=0?'-':'+'} ${Math.abs(b)}) / ${a} = ${formatNumber(xTrue)}`)
+        sol.innerHTML = '<strong>Passo a passo:</strong><br>' + steps.map(s=>`<div style="margin-top:6px">• ${s}</div>`).join('')
+        sol.style.display = 'block'
+      }
+
+      function formatNumber(n){
+        if(Number.isInteger(n)) return n.toString()
+        return parseFloat(n.toFixed(4)).toString()
+      }
+
+      function updateUI(){
+        levelEl.textContent = state.level
+        scoreEl.textContent = state.score
+        livesEl.textContent = state.lives
+        highscoreEl.textContent = state.highscore
+        // progress
+        const progress = Math.min(1, (state.questionCount % state.neededToLevelUp)/state.neededToLevelUp)
+        progressBar.style.width = `${Math.round(progress*100)}%`
+      }
+
+      function updateProgress(correct){
+        // if correct, increment and maybe level up
+        if(correct){
+          if(state.questionCount % state.neededToLevelUp === 0){
+            state.level += 1
+            feed.textContent += ` Você avançou para o nível ${state.level}!`;
+            // recompensa pequena de vida ao subir
+            state.lives = Math.min(5, state.lives + 1)
+          }
+        } else {
+          // skipping counts against progress
+        }
+        updateUI()
+      }
+
+      function gameOver(){
+        feed.style.color = 'var(--danger)'
+        feed.textContent = `Game over! Pontos finais: ${state.score}.` + (state.score >= state.highscore? ' Novo recorde!':'')
+        saveHighscore()
+        // bloquear inputs
+        ansEl.disabled = true
+        document.getElementById('check').disabled = true
+        document.getElementById('skip').disabled = true
+        document.getElementById('hint').disabled = true
+      }
+
+      function saveHighscore(){
+        if(state.score > state.highscore){
+          state.highscore = state.score
+          localStorage.setItem('labirinto_highscore', String(state.highscore))
+        }
+        highscoreEl.textContent = state.highscore
+      }
+
+      // temporizador por pergunta (mede tempo para bonificação)
+      function resetTimerForQuestion(){
+        state.secondsElapsed = 0
+        state.timerStart = Date.now()
+        updateTimerDisplay()
+        if(window._timerInterval) clearInterval(window._timerInterval)
+        window._timerInterval = setInterval(()=>{
+          state.secondsElapsed = Math.floor((Date.now() - state.timerStart)/1000)
+          updateTimerDisplay()
+        }, 300)
+      }
+      function updateTimerDisplay(){
+        const s = state.secondsElapsed
+        const mm = String(Math.floor(s/60)).padStart(2,'0')
+        const ss = String(s%60).padStart(2,'0')
+        timerEl.textContent = `${mm}:${ss}`
+      }
+
+      // eventos
+      document.getElementById('check').addEventListener('click', checkAnswer)
+      document.getElementById('skip').addEventListener('click', ()=>{ if(confirm('Deseja mesmo pular? Perde 1 vida.')) skipQuestion() })
+      document.getElementById('hint').addEventListener('click', ()=>{
+        showSolution()
+        // penalidade leve: perde 3 segundos de bônus
+        state.secondsElapsed += 3
+      })
+      document.getElementById('newGame').addEventListener('click', ()=>{
+        if(!confirm('Reiniciar jogo? Seus pontos serão perdidos.')) return
+        startNewGame()
+      })
+
+      // enter para checar
+      ansEl.addEventListener('keydown', e=>{ if(e.key === 'Enter') checkAnswer() })
+
+      // iniciar jogo
+      function startNewGame(){
+        state.level = 1; state.score = 0; state.lives = 3; state.questionCount = 0; state.neededToLevelUp = 6; ansEl.disabled=false
+        document.getElementById('check').disabled=false
+        document.getElementById('skip').disabled=false
+        document.getElementById('hint').disabled=false
+        loadHighscore(); nextQuestion();
+      }
+
+      // start
+      startNewGame()
+
+    })();
+  </script>
+</body>
+</html>
